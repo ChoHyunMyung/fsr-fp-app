@@ -1616,6 +1616,14 @@ async function xlsxSave() {
       setCell(d, "N5", ph2 ? (A.o_ans ? "고객 결정: " + A.o_ans : "") : (Array.isArray(A.e_bring) && A.e_bring.length ? "2차에 가져오실 것: " + A.e_bring.join(", ") : ""));
     });
     await edit("분석", d => setCell(d, "C3", S.name));
+    // 2차: 결과요약의 방법, 실행 일정 (2026-12-02 엑셀 화면 점검에서 비어 있던 곳)
+    const mw = v => v == null || v === "" ? "" : (isNaN(+v) ? String(v) : (+v).toLocaleString("ko-KR")) + "만원";
+    const rs = sheets.find(x => /결과요약/.test(x.name));
+    if (ph2 && rs) await edit(rs.name, d => {
+      setCell(d, "C37", [A.z_can !== undefined && A.z_can !== "" ? "고객님이 정한 한 달 금액 " + mw(A.z_can) : "", A.z_sum ? "모자란 곳 한 달 합계 " + mw(A.z_sum) : ""].filter(Boolean).join(",  "));
+      setCell(d, "C38", [A.o_prem ? "고르신 설계의 한 달 보험료 " + mw(A.o_prem) : "", A.m_pick ? "먼저 보신 것: " + show("m_pick") : ""].filter(Boolean).join(",  "));
+      setCell(d, "C41", [A.o_ans ? "고객님 결정: " + A.o_ans : "", A.o_date ? "청약 날짜 또는 답을 듣는 날 " + A.o_date : ""].filter(Boolean).join(",  "));
+    });
     const ri = sheets.findIndex(x => /결과요약/.test(x.name));
     if (ri >= 0) await edit(sheets[ri].name, d => { const sv = d.getElementsByTagNameNS(XNS, "sheetView")[0]; if (sv) sv.setAttribute("tabSelected", "1"); });
     mod["xl/workbook.xml"] = (ri >= 0 ? wb.replace(/activeTab="\d+"/, `activeTab="${ri}"`) : wb).replace(/<calcPr\b[^>]*\/>/, '<calcPr calcId="124519" fullCalcOnLoad="1"/>');
@@ -1640,8 +1648,19 @@ async function xlsxSave() {
     if (A.v_link && !R.some(r => r[2] === A.v_link && /이어진/.test(r[1]))) R.push(["가치 연결", "핵심 가치와 이어진 곳", A.v_link]);
     if (A.v_first) R.push(["가치 연결", "“그럼 이것부터 준비하시겠어요?”", A.v_first]);
     if (A.memo) R.push(["", "상담 메모", A.memo]);
-    const sx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${XNS}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/><col min="3" max="3" width="80" customWidth="1"/></cols><sheetData>`
-      + R.map((row, r) => `<row r="${r + 1}">` + row.map((v, c) => v === "" || v == null ? "" : `<c r="${"ABC"[c]}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`).join("") + "</row>").join("")
+    // 앱 상담기록 장의 모양 (머리는 남색, 단계와 항목은 옅은 파랑, 모두 테두리와 줄바꿈)
+    let sty = await raw("xl/styles.xml");
+    const bump = (tag, add) => { let idx = null; sty = sty.replace(new RegExp(`<${tag} count="(\\d+)"([^>]*)>([\\s\\S]*?)</${tag}>`), (m, n, at, body) => { idx = +n; return `<${tag} count="${+n + add.length}"${at}>${body}${add.join("")}</${tag}>`; }); if (idx == null) throw new Error("styles " + tag); return idx; };
+    const f0 = bump("fonts", ['<font><name val="맑은 고딕"/><b val="1"/><color rgb="FFFFFFFF"/><sz val="11"/></font>', '<font><name val="맑은 고딕"/><color rgb="FF000000"/><sz val="11"/></font>', '<font><name val="맑은 고딕"/><b val="1"/><color rgb="FF1F3864"/><sz val="11"/></font>']);
+    const fl0 = bump("fills", ['<fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF3FA"/><bgColor indexed="64"/></patternFill></fill>']);
+    const b0 = bump("borders", ['<border><left style="thin"><color rgb="FFBFC8D6"/></left><right style="thin"><color rgb="FFBFC8D6"/></right><top style="thin"><color rgb="FFBFC8D6"/></top><bottom style="thin"><color rgb="FFBFC8D6"/></bottom><diagonal/></border>']);
+    const x0 = bump("cellXfs", [
+      `<xf numFmtId="0" fontId="${f0}" fillId="${fl0}" borderId="${b0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>`,
+      `<xf numFmtId="0" fontId="${f0 + 2}" fillId="${fl0 + 1}" borderId="${b0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`,
+      `<xf numFmtId="0" fontId="${f0 + 1}" fillId="0" borderId="${b0}" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`]);
+    mod["xl/styles.xml"] = sty;
+    const sx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${XNS}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/><col min="3" max="3" width="62" customWidth="1"/></cols><sheetData>`
+      + R.map((row, r) => `<row r="${r + 1}"${r ? "" : ' ht="24" customHeight="1"'}>` + row.map((v, c) => { const s = r === 0 ? x0 : c < 2 ? x0 + 1 : x0 + 2; return v === "" || v == null ? `<c r="${"ABC"[c]}${r + 1}" s="${s}"/>` : `<c r="${"ABC"[c]}${r + 1}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`; }).join("") + "</row>").join("")
       + `</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
     let sn = files.filter(f => /^xl\/worksheets\/sheet\d+\.xml$/.test(f.name)).length + 1; while (files.some(f => f.name === `xl/worksheets/sheet${sn}.xml`)) sn++;
     const sp = `xl/worksheets/sheet${sn}.xml`, sid = Math.max(...[...wb.matchAll(/sheetId="(\d+)"/g)].map(m => +m[1])) + 1;
